@@ -39,7 +39,7 @@ export const fetchEmployeeMaster = createAsyncThunk<
       Email: item.EmployeeEmail ? item.EmployeeEmail : "",
       Department: item.Department ?? "",
       Designation: item.Designation ?? "",
-      Location: item.Location.Title ?? "",
+      Location: item.Location?.Title ?? "",
       DOJ: item.DateOfJoining ? item.DateOfJoining : "",
       IsActive: item.IsActive,
     }));
