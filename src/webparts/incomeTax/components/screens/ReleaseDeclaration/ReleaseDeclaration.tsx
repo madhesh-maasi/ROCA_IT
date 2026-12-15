@@ -98,14 +98,8 @@ const ReleaseDeclaration: React.FC = () => {
     try {
       setIsLoading(true);
       const [planned, actual] = await Promise.all([
-        getListItems(
-          LIST_NAMES.PLANNED_DECLARATION,
-          `FinancialYear eq '${curFinanicalYear}'`,
-        ),
-        getListItems(
-          LIST_NAMES.ACTUAL_DECLARATION,
-          `FinancialYear eq '${curFinanicalYear}'`,
-        ),
+        getListItems(LIST_NAMES.PLANNED_DECLARATION),
+        getListItems(LIST_NAMES.ACTUAL_DECLARATION),
       ]);
 
       const processRecords = (records: any[], type: string) =>
@@ -128,26 +122,12 @@ const ReleaseDeclaration: React.FC = () => {
               : "-",
           };
         });
-      // Always store both planned and actual so duplicate checks work for both types
-      // setReleasedList([
-      //   ...processRecords(planned, "Planned"),
-      //   ...processRecords(actual, "Actual"),
-      // ]);
-      if (actual.length > 0) {
-        setReleasedList([...processRecords(actual, "Actual")]);
-      } else {
-        setReleasedList([...processRecords(planned, "Planned")]);
-      }
-
-      // Conditional Default: If current year's actual declaration data > 0, show Actual. Otherwise Planned.
-      const currentYearActuals = actual.filter(
-        (r) => r.FinancialYear === _financialYear,
-      );
-      if (currentYearActuals.length > 0) {
-        setSelectedType("Actual");
-      } else {
-        setSelectedType("Planned");
-      }
+      // Always store both planned and actual so duplicate checks and previous year views work for both types
+      setReleasedList([
+        ...processRecords(planned, "Planned"),
+        ...processRecords(actual, "Actual"),
+      ]);
+      setSelectedType("All");
     } catch (error) {
       console.error("Error fetching released declarations", error);
     } finally {
@@ -160,13 +140,6 @@ const ReleaseDeclaration: React.FC = () => {
       void fetchReleasedData();
     }
   }, [employeeMaster]);
-
-  // Force Actual type when previous year is selected
-  React.useEffect(() => {
-    if (selectedFY !== "All" && selectedFY !== _financialYear) {
-      setSelectedType("Actual");
-    }
-  }, [selectedFY, _financialYear]);
 
   // ─── Event Handlers ──────────────────────────────────────────────────────────────
 
@@ -1039,7 +1012,10 @@ const ReleaseDeclaration: React.FC = () => {
                     <AppDropdown
                       value={selectedFY}
                       options={fyOptions}
-                      onChange={(e) => setSelectedFY(e.value)}
+                      onChange={(e) => {
+                        setSelectedFY(e.value);
+                        setSelectedStatus("All");
+                      }}
                       placeholder="FY"
                     />
                   </div>
