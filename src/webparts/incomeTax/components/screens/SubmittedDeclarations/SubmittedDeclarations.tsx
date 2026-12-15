@@ -8,7 +8,8 @@ import AppDataTable, {
 } from "../../../../../CommonInputComponents/DataTable/DataTable";
 import { AppDropdown } from "../../../../../CommonInputComponents";
 import { SearchInput } from "../../../../../CommonInputComponents/SearchInput";
-import { useAppSelector } from "../../../../../store/hooks";
+import { useAppDispatch, useAppSelector } from "../../../../../store/hooks";
+import { setSelectedItem } from "../../../../../store/slices/incomeTaxSlice";
 import { useNavigate, useLocation } from "react-router-dom";
 import styles from "../screens.module.scss";
 import {
@@ -65,7 +66,11 @@ const COLUMNS: IColumnDef[] = [
     header: "Declaration End Date",
     sortable: false,
     body: (row: ISubmittedRow) => (
-      <span>{moment(row.declarationEndDate).format("DD/MM/YYYY")}</span>
+      <span>
+        {row.declarationEndDate && row.declarationEndDate !== "-"
+          ? moment(row.declarationEndDate).format("DD/MM/YYYY")
+          : "-"}
+      </span>
     ),
   },
   {
@@ -99,6 +104,7 @@ const mapRow = (item: any): ISubmittedRow => ({
 
 const SubmittedDeclarations: React.FC = () => {
   const toast = React.useRef<PrimeToast>(null);
+  const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
   const userEmail = useAppSelector(selectUserDetails)?.Email;
@@ -124,6 +130,8 @@ const SubmittedDeclarations: React.FC = () => {
 
   const [plannedRows, setPlannedRows] = React.useState<ISubmittedRow[]>([]);
   const [actualRows, setActualRows] = React.useState<ISubmittedRow[]>([]);
+  const [rawPlannedItems, setRawPlannedItems] = React.useState<any[]>([]);
+  const [rawActualItems, setRawActualItems] = React.useState<any[]>([]);
 
   const fyOptions = React.useMemo(() => {
     return getFYOptions([...plannedRows, ...actualRows]);
@@ -137,8 +145,7 @@ const SubmittedDeclarations: React.FC = () => {
       try {
         const sp = getSP();
         const today = new Date().toISOString().split(".")[0] + "Z";
-        // const emailFilter = `EmployeeEmail eq '${userEmail}' and FinancialYear eq '${fy}' and IsDelete ne 1 and datetime'${today}' lt DeclarationEndDate`;
-        const emailFilter = `EmployeeEmail eq '${userEmail}' and FinancialYear eq '${fy}' and IsDelete ne 1`;
+        const emailFilter = `EmployeeEmail eq '${userEmail}' and IsDelete ne 1`;
 
         const [plannedItems, actualItems] = await Promise.all([
           sp.web.lists
@@ -155,9 +162,14 @@ const SubmittedDeclarations: React.FC = () => {
         ]);
         setActiveTab((prev) => {
           if (prev) return prev;
-          return actualItems.length > 0 ? "Actual" : "Planned";
+          const hasCurrentActual = actualItems.some(
+            (item: any) => item.FinancialYear === curFinanicalYear,
+          );
+          return hasCurrentActual ? "Actual" : "Planned";
         });
 
+        setRawPlannedItems(plannedItems);
+        setRawActualItems(actualItems);
         setPlannedRows(plannedItems.map(mapRow));
         setActualRows(actualItems.map(mapRow));
       } catch (err) {
@@ -176,6 +188,12 @@ const SubmittedDeclarations: React.FC = () => {
   );
 
   const handleRowClick = async (row: any) => {
+    const sourceItems =
+      activeTab === "Planned" ? rawPlannedItems : rawActualItems;
+    const originalItem = sourceItems.find((item) => item.Id === row.data.id);
+    if (originalItem) {
+      dispatch(setSelectedItem(originalItem));
+    }
     if (activeTab === "Planned") {
       navigate("/itDeclaration", {
         state: { from: "submittedDeclarations", tab: activeTab },

@@ -67,12 +67,37 @@ const ExportDeclaration: React.FC = () => {
   const [rawDeclarations, setRawDeclarations] = React.useState<
     IDeclarationItem[]
   >([]);
+  const [allYearItems, setAllYearItems] = React.useState<any[]>([]);
   const [searchTerm, setSearchTerm] = React.useState("");
   const [showDownloadPopup, setShowDownloadPopup] = React.useState(false);
 
+  React.useEffect(() => {
+    const fetchAvailableYears = async () => {
+      try {
+        const sp = getSP();
+        const [plannedYears, actualYears] = await Promise.all([
+          sp.web.lists
+            .getByTitle(LIST_NAMES.PLANNED_DECLARATION)
+            .items.select("FinancialYear")
+            .filter("IsDelete ne 1 and Status eq 'Approved'")
+            .top(5000)(),
+          sp.web.lists
+            .getByTitle(LIST_NAMES.ACTUAL_DECLARATION)
+            .items.select("FinancialYear")
+            .filter("IsDelete ne 1 and Status eq 'Approved'")
+            .top(5000)(),
+        ]);
+        setAllYearItems([...plannedYears, ...actualYears]);
+      } catch (err) {
+        console.error("Failed to load available financial years", err);
+      }
+    };
+    void fetchAvailableYears();
+  }, []);
+
   const yearOptions = React.useMemo(() => {
-    return getFYOptions(rawDeclarations);
-  }, [rawDeclarations]);
+    return getFYOptions([...allYearItems, ...rawDeclarations]);
+  }, [allYearItems, rawDeclarations]);
 
   // Reactively map emails from master data
   const declarations = React.useMemo(() => {
@@ -111,7 +136,7 @@ const ExportDeclaration: React.FC = () => {
       // Incremental: IsExported ne 1
       // Complete: IsExported eq 1
       const isExportedFilter = activeTab === "Incremental" ? "ne 1" : "eq 1";
-      const filter = `Status eq 'Approved' and IsExported ${isExportedFilter} and FinancialYear eq '${curFinanicalYear}'`;
+      const filter = `Status eq 'Approved' and IsExported ${isExportedFilter} and FinancialYear eq '${selectedYear}'`;
 
       const allDecls: IDeclarationItem[] = await getListItems(listName, filter);
 
@@ -602,7 +627,11 @@ const ExportDeclaration: React.FC = () => {
           const pad = slot.idx.toString().padStart(2, "0");
           headers0585.push(`SBS${pad}`, `SBD${pad}`, `${colPrefix0585}${pad}`);
         }
-        sheets.push({ sheetName: sectionCode, data: rows0585, headers: headers0585 });
+        sheets.push({
+          sheetName: sectionCode,
+          data: rows0585,
+          headers: headers0585,
+        });
         continue;
       }
 
@@ -681,11 +710,18 @@ const ExportDeclaration: React.FC = () => {
         for (let i = 1; i <= maxIndex; i++) {
           const pad = i.toString().padStart(2, "0");
           const lookup0586 = lookupsWithIndex.find((l) => l.index === i);
-          let pinCode = lookup0586 ? lookup0586.Code || `PIN${pad}` : `PIN${pad}`;
-          if (declarationType === "Actual") pinCode = pinCode.replace(/^P/i, "A");
+          let pinCode = lookup0586
+            ? lookup0586.Code || `PIN${pad}`
+            : `PIN${pad}`;
+          if (declarationType === "Actual")
+            pinCode = pinCode.replace(/^P/i, "A");
           headers0586.push(`ITC${pad}`, pinCode);
         }
-        sheets.push({ sheetName: sectionCode, data: rows0586, headers: headers0586 });
+        sheets.push({
+          sheetName: sectionCode,
+          data: rows0586,
+          headers: headers0586,
+        });
         continue;
       }
 
@@ -766,9 +802,17 @@ const ExportDeclaration: React.FC = () => {
       }
 
       if (declarationType === "Actual") {
-        sheets.push({ sheetName: sectionCode, data: acnRows, headers: standardHeaders });
+        sheets.push({
+          sheetName: sectionCode,
+          data: acnRows,
+          headers: standardHeaders,
+        });
       } else {
-        sheets.push({ sheetName: sectionCode, data: pcnRows, headers: standardHeaders });
+        sheets.push({
+          sheetName: sectionCode,
+          data: pcnRows,
+          headers: standardHeaders,
+        });
       }
     }
     return sheets;
@@ -857,17 +901,57 @@ const ExportDeclaration: React.FC = () => {
           {
             sheetName: "0581",
             data: sheet0581,
-            headers: ["PERNR", "ENDDA", "BEGDA", "METRO", "HRTXE", "RTAMT", "LDAD1", "LDAD2", "LDAD3", "LDAID", "LDADE", "LDNAM"],
+            headers: [
+              "PERNR",
+              "ENDDA",
+              "BEGDA",
+              "METRO",
+              "HRTXE",
+              "RTAMT",
+              "LDAD1",
+              "LDAD2",
+              "LDAD3",
+              "LDAID",
+              "LDADE",
+              "LDNAM",
+            ],
           },
           {
             sheetName: "0582",
             data: sheet0582,
-            headers: ["PERNR", "SUBTY", "OBJPS", "ENDDA", "BEGDA", "AMTEX", "JBGDT", "JENDT", "STPNT", "DESTN", "MTRVL", "CTRVL", "TKTNO", "SLFTR", "CLMCF"],
+            headers: [
+              "PERNR",
+              "SUBTY",
+              "OBJPS",
+              "ENDDA",
+              "BEGDA",
+              "AMTEX",
+              "JBGDT",
+              "JENDT",
+              "STPNT",
+              "DESTN",
+              "MTRVL",
+              "CTRVL",
+              "TKTNO",
+              "SLFTR",
+              "CLMCF",
+            ],
           },
           {
             sheetName: "0584",
             data: sheet0584,
-            headers: ["PERNR", "LETVL", "INT24", "OTH24", "LENAM", "LEAD1", "LEAD2", "LEAD3", "LEPAN", "LETYP"],
+            headers: [
+              "PERNR",
+              "LETVL",
+              "INT24",
+              "OTH24",
+              "LENAM",
+              "LEAD1",
+              "LEAD2",
+              "LEAD3",
+              "LEPAN",
+              "LETYP",
+            ],
           },
           ...sectionSheets,
         ];

@@ -6,6 +6,7 @@ import {
   SearchInput,
   AppCalendar,
   ActionButton,
+  AppDropdown,
 } from "../../../../../CommonInputComponents";
 import AppToast, {
   showToast,
@@ -25,6 +26,7 @@ import {
 import { LIST_NAMES } from "../../../../../common/constants/appConstants";
 import {
   curFinanicalYear,
+  getFYOptions,
   globalSearchFilter,
 } from "../../../../../common/utils/functions";
 import { sendExtensionEmail } from "../../../../../common/utils/emailService";
@@ -39,6 +41,7 @@ interface IReleasedItem {
   Location: string;
   DeclarationType: string;
   DeclarationEndDate: string;
+  FinancialYear: string;
   Status: string;
   Title: string;
 }
@@ -59,6 +62,7 @@ const ReleaseExtension: React.FC = () => {
   const [selectedDate, setSelectedDate] = React.useState<Date | null>(null);
 
   const [activeIndex, setActiveIndex] = React.useState(0);
+  const [selectedFY, setSelectedFY] = React.useState(curFinanicalYear);
   const [rawItems, setRawItems] = React.useState<any[]>([]);
   const [releasedList, setReleasedList] = React.useState<IReleasedItem[]>([]);
   const [selectedEmployees, setSelectedEmployees] = React.useState<
@@ -73,10 +77,7 @@ const ReleaseExtension: React.FC = () => {
         activeIndex === 0
           ? LIST_NAMES.PLANNED_DECLARATION
           : LIST_NAMES.ACTUAL_DECLARATION;
-      const items = await getListItems(
-        listName,
-        `FinancialYear eq '${curFinanicalYear}'`,
-      );
+      const items = await getListItems(listName);
       setRawItems(items);
     } catch (error) {
       showToast(toast, "error", "Error", "Failed to load employee data");
@@ -108,6 +109,7 @@ const ReleaseExtension: React.FC = () => {
           Location: empMaster?.Location || "-",
           DeclarationType: item.DeclarationType || "-",
           DeclarationEndDate: item.DeclarationEndDate || "",
+          FinancialYear: item.FinancialYear || "-",
           Status: item.Status || "-",
           Title: item.Title || "-",
         };
@@ -115,8 +117,17 @@ const ReleaseExtension: React.FC = () => {
     setReleasedList(activeItems);
   }, [rawItems, employeeMaster]);
 
+  const isCurrentFY = selectedFY === curFinanicalYear;
+
+  const fyOptions = React.useMemo(() => {
+    return getFYOptions(rawItems);
+  }, [rawItems]);
+
   // Actions
   const handleExtend = async () => {
+    if (!isCurrentFY) {
+      return;
+    }
     if (!selectedDate) {
       showToast(toast, "warn", "Validation", "Please select an extension date");
       return;
@@ -188,6 +199,7 @@ const ReleaseExtension: React.FC = () => {
   const columns: IColumnDef[] = [
     { field: "EmployeeCode", header: "Employee ID", sortable: true },
     { field: "EmployeeName", header: "Employee Name", sortable: true },
+    { field: "FinancialYear", header: "Financial Year", sortable: true },
     { field: "Location", header: "Location", sortable: true },
     // { field: "DeclarationType", header: "Type", sortable: true },
     // {
@@ -203,8 +215,11 @@ const ReleaseExtension: React.FC = () => {
   ];
 
   const filteredData = React.useMemo(() => {
-    return globalSearchFilter(releasedList, searchTerm);
-  }, [searchTerm, releasedList]);
+    const yearFiltered = releasedList.filter(
+      (item) => item.FinancialYear === selectedFY,
+    );
+    return globalSearchFilter(yearFiltered, searchTerm);
+  }, [searchTerm, releasedList, selectedFY]);
 
   return (
     <div className={styles.screen}>
@@ -240,6 +255,18 @@ const ReleaseExtension: React.FC = () => {
               placeholder="Search..."
             />
           </div>
+          <div style={{ width: "136px" }}>
+            <AppDropdown
+              value={selectedFY}
+              options={fyOptions}
+              onChange={(e) => {
+                setSelectedFY(e.value);
+                setSelectedEmployees([]);
+                setSelectedDate(null);
+              }}
+              placeholder="FY"
+            />
+          </div>
           <div className={styles.filters}>
             <div className={styles.calendarBlock}>
               <AppCalendar
@@ -249,6 +276,7 @@ const ReleaseExtension: React.FC = () => {
                 }
                 showIcon
                 minDate={new Date()}
+                disabled={!isCurrentFY}
                 placeholder="Select date"
               />
             </div>
@@ -261,7 +289,7 @@ const ReleaseExtension: React.FC = () => {
             onClick={() => {
               void handleExtend();
             }}
-            disabled={!selectedDate || selectedEmployees.length === 0}
+            disabled={!isCurrentFY || !selectedDate || selectedEmployees.length === 0}
           />
         </div>
       </div>
@@ -269,13 +297,15 @@ const ReleaseExtension: React.FC = () => {
       <div className={styles.tableCard}>
         <AppDataTable
           columns={columns}
-          key={activeIndex}
+          key={`${activeIndex}-${selectedFY}`}
           data={filteredData}
           globalFilter={searchTerm}
           paginator
           rows={10}
-          selection={selectedEmployees}
-          onSelectionChange={(e) => setSelectedEmployees(e.value)}
+          selection={isCurrentFY ? selectedEmployees : undefined}
+          onSelectionChange={
+            isCurrentFY ? (e) => setSelectedEmployees(e.value) : undefined
+          }
           dataKey="Id"
         />
       </div>

@@ -41,6 +41,7 @@ const TaxRegimeUpdate: React.FC = () => {
   // States
   const [searchTerm, setSearchTerm] = React.useState("");
   const [activeIndex, setActiveIndex] = React.useState(0);
+  const [selectedFY, setSelectedFY] = React.useState(curFinanicalYear);
   const [data, setData] = React.useState<any[]>([]);
   const [isLoading, setIsLoading] = React.useState(false);
 
@@ -64,7 +65,7 @@ const TaxRegimeUpdate: React.FC = () => {
 
       const items = await getListItems(
         listName,
-        `Status eq 'Draft' or Status eq 'Rework' and IsExported ne 1 and FinancialYear eq '${curFinanicalYear}'`,
+        `(Status eq 'Draft' or Status eq 'Rework') and IsExported ne 1`,
       );
       setData(items);
     } catch (err) {
@@ -80,6 +81,7 @@ const TaxRegimeUpdate: React.FC = () => {
   }, [activeIndex]);
 
   const handleEdit = (employee: any) => {
+    if (employee.FinancialYear !== curFinanicalYear) return;
     setSelectedEmployee(employee);
     setSelectedRegime(employee.TaxRegime || "Old Regime");
     setShowPopup(true);
@@ -189,7 +191,7 @@ const TaxRegimeUpdate: React.FC = () => {
             selectedEmployee.EmployeeCode,
             empEmail,
             activeIndex === 0 ? "Planned" : "Actual",
-            curFinanicalYear,
+            selectedEmployee.FinancialYear || curFinanicalYear,
             user!,
             newRegime,
             selectedEmployee.Title,
@@ -207,34 +209,46 @@ const TaxRegimeUpdate: React.FC = () => {
     }
   };
 
+  const fyOptions = React.useMemo(() => {
+    return getFYOptions(data);
+  }, [data]);
+
   const columns: IColumnDef[] = [
     { field: "EmployeeCode", header: "Employee ID", sortable: true },
     { field: "EmployeeName", header: "Employee Name", sortable: true },
+    { field: "FinancialYear", header: "Financial Year", sortable: true },
     { field: "TaxRegime", header: "Tax Regime Type", sortable: true },
     {
       field: "action",
       header: "Action",
       sortable: false,
-      body: (rowData: any) => (
-        <button
-          className={styles.editBtn}
-          title="Edit Tax Regime"
-          onClick={() => handleEdit(rowData)}
-        >
-          <i className="pi pi-pencil" />
-        </button>
-      ),
+      body: (rowData: any) =>
+        rowData.FinancialYear === curFinanicalYear ? (
+          <button
+            className={styles.editBtn}
+            title="Edit Tax Regime"
+            onClick={() => handleEdit(rowData)}
+          >
+            <i className="pi pi-pencil" />
+          </button>
+        ) : (
+          "-"
+        ),
     },
   ];
 
   const filteredData = React.useMemo(() => {
-    return globalSearchFilter(data, searchTerm);
-  }, [searchTerm, data]);
+    const yearFiltered = data.filter(
+      (item) => item.FinancialYear === selectedFY,
+    );
+    return globalSearchFilter(yearFiltered, searchTerm);
+  }, [searchTerm, data, selectedFY]);
 
   const handleExport = () => {
     const dataToExport = filteredData.map((emp) => ({
       "Employee ID": emp.EmployeeCode,
       "Employee Name": emp.EmployeeName,
+      "Financial Year": emp.FinancialYear || "-",
       "Tax Regime Type": emp.TaxRegime,
     }));
     if (dataToExport.length) {
@@ -295,6 +309,14 @@ const TaxRegimeUpdate: React.FC = () => {
               placeholder="Search..."
             />
           </div>
+          <div style={{ width: "136px" }}>
+            <AppDropdown
+              value={selectedFY}
+              options={fyOptions}
+              onChange={(e) => setSelectedFY(e.value as string)}
+              placeholder="FY"
+            />
+          </div>
           <ActionButton
             variant="download"
             label="Export"
@@ -306,7 +328,7 @@ const TaxRegimeUpdate: React.FC = () => {
 
       <div className={styles.tableCard}>
         <AppDataTable
-          key={activeIndex}
+          key={`${activeIndex}-${selectedFY}`}
           columns={columns}
           data={filteredData}
           globalFilter={searchTerm}
